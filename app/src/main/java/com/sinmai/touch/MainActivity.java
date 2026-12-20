@@ -1,9 +1,12 @@
 package com.sinmai.touch;
 
+import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.text.InputType;
@@ -12,6 +15,7 @@ import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -24,6 +28,10 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         sp = getSharedPreferences(PREFS, MODE_PRIVATE);
+        if (Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1);
+        }
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -57,6 +65,16 @@ public class MainActivity extends Activity {
         stop.setOnClickListener(v -> stopService(new Intent(this, OverlayService.class)));
         root.addView(stop);
 
+        Button pause = new Button(this);
+        pause.setText("暂停 / 恢复触控");
+        pause.setOnClickListener(v -> {
+            if (OverlayService.running) {
+                startForegroundService(
+                        new Intent(this, OverlayService.class).setAction(OverlayService.ACTION_TOGGLE));
+            }
+        });
+        root.addView(pause);
+
         CheckBox calib = new CheckBox(this);
         calib.setText("校准模式（单指拖动圆心，双指缩放大小）");
         calib.setChecked(sp.getBoolean("calib", false));
@@ -75,6 +93,41 @@ public class MainActivity extends Activity {
         });
         root.addView(show);
 
+        CheckBox back = new CheckBox(this);
+        back.setText("返回键/返回手势退出悬浮触控（若影响 Artemis 收手柄或键盘，就关掉）");
+        back.setChecked(sp.getBoolean("backexit", true));
+        back.setOnCheckedChangeListener((v, on) -> {
+            sp.edit().putBoolean("backexit", on).apply();
+            apply();
+        });
+        root.addView(back);
+
+        final TextView spreadLabel = new TextView(this);
+        spreadLabel.setPadding(0, dp(12), 0, 0);
+        spreadLabel.setText("一点多触范围（手指大小）：" + sp.getInt("spread", 10) + "%");
+        root.addView(spreadLabel);
+
+        SeekBar spread = new SeekBar(this);
+        spread.setMax(30);
+        spread.setProgress(sp.getInt("spread", 10));
+        spread.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+            @Override
+            public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
+                spreadLabel.setText("一点多触范围（手指大小）：" + progress + "%");
+            }
+
+            @Override
+            public void onStartTrackingTouch(SeekBar bar) {
+            }
+
+            @Override
+            public void onStopTrackingTouch(SeekBar bar) {
+                sp.edit().putInt("spread", bar.getProgress()).apply();
+                apply();
+            }
+        });
+        root.addView(spread);
+
         Button reset = new Button(this);
         reset.setText("重置圆心和大小");
         reset.setOnClickListener(v -> {
@@ -90,7 +143,9 @@ public class MainActivity extends Activity {
                 + "2. 填电脑 IP，点“开启悬浮触控”（首次要授权“显示在其他应用上层”）\n"
                 + "3. 勾选校准模式，切到 Artemis，拖动/缩放黄色圆圈，使它贴合游戏里的圆形区域\n"
                 + "4. 回来取消校准，再切到 Artemis 开玩\n"
-                + "停止：点这里的“关闭”，或下拉通知栏点“停止”。");
+                + "一点多触：手指压在两个分区交界处时，会同时触发两边；误触多就调小，漏触多就调大，0 为只触发一个。\n"
+                + "暂停：点悬浮层左上角的小框（“点按暂停”），触摸会放行给 Artemis，可以正常点；再点那个小框恢复。通知栏也有“暂停触控”。\n"
+                + "退出：返回键/返回手势；或按住小框约 1 秒；或通知栏“停止”。");
         root.addView(help);
 
         ScrollView sv = new ScrollView(this);

@@ -28,22 +28,27 @@ final class Zones {
         Y[i] = (float) (-r * Math.cos(Math.toRadians(deg)));
     }
 
-    /** Bit mask of the zone nearest to (nx, ny), measured from the ring centre in ring radii. */
-    static long hit(float nx, float ny) {
+    private static final float[] D = new float[COUNT]; // scratch, touch thread only
+
+    /**
+     * Bit mask of the zones under a fingertip at (nx, ny), in ring radii from the ring centre.
+     * The nearest zone always counts; any zone whose centre is at most `spread` farther than the
+     * nearest also counts, so a finger on a boundary triggers both neighbours.
+     */
+    static long hit(float nx, float ny, float spread) {
         if (nx * nx + ny * ny > MAX_R * MAX_R) return 0L;
-        int best = 0;
-        float bd = Float.MAX_VALUE;
+        float min = Float.MAX_VALUE;
         for (int i = 0; i < COUNT; i++) {
             if (i == 17) continue; // C2 shares C1's position
             float dx = nx - X[i], dy = ny - Y[i];
-            float d = dx * dx + dy * dy;
-            if (d < bd) {
-                bd = d;
-                best = i;
-            }
+            D[i] = (float) Math.sqrt(dx * dx + dy * dy);
+            if (D[i] < min) min = D[i];
         }
-        long m = 1L << best;
-        if (best == 16) m |= 1L << 17;
+        long m = 0;
+        for (int i = 0; i < COUNT; i++) {
+            if (i != 17 && D[i] <= min + spread) m |= 1L << i;
+        }
+        if (((m >> 16) & 1L) != 0) m |= 1L << 17;
         return m;
     }
 }
