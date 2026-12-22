@@ -7,6 +7,11 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Apply the newest sinmai-patch zip (if any)
+        run: |
+          find app/src/main/java -name '*([0-9]*).java' -print -delete
+          P=$(ls sinmai-patch-*.zip 2>/dev/null | sort -V | tail -n1 || true)
+          if [ -n "$P" ]; then echo "applying $P"; unzip -o "$P"; else echo "no patch zip"; fi
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
